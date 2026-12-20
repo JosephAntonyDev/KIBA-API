@@ -9,6 +9,7 @@ before(async () => {
   const { outputFiles } = await build({
     entryPoints: ["src/index.ts"],
     bundle: true,
+    loader: { ".sql": "text" },
     write: false,
     format: "esm",
     target: "es2022",
@@ -17,6 +18,7 @@ before(async () => {
   worker = new Miniflare(
     convertV4MiniflareOptions({
       modules: true,
+      bindings: { AUTH_MODE: "local" },
       script: outputFiles[0].text,
       compatibilityDate: "2026-01-01",
       d1Databases: ["DB"],

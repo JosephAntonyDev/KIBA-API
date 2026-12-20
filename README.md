@@ -1,6 +1,15 @@
 # KIBA-API
 
-API de torneos 1v1, ligas y sorteos para clanes. Proyecto independiente en TypeScript con Hono, Zod, Cloudflare Workers y D1. La primera versión se ejecuta en local.
+API de torneos 1v1, ligas y sorteos para clanes. Proyecto independiente en TypeScript con Hono, Zod, Cloudflare Workers y D1. Producción usa Firebase Authentication y D1. El Worker queda fijado a la cuenta de KIBA.
+
+## Integración con Firebase
+
+En el frontend habilita el dominio de la web en Authentication, inicia sesión con Google o correo y contraseña y usa `await user.getIdToken()` del SDK web en cada petición. Envía el resultado como `Authorization: Bearer <ID token>`. Nunca envíes contraseñas a KIBA. El Worker valida firma, emisor, proyecto, tiempos y proveedor. No comprueba revocación anticipada ni exige correo verificado.
+
+- GET /v1/me crea o devuelve el perfil. Para PUT envía revision, name, bio, avatar, cover, favorites (IDs de juegos) y sound (booleano). Omite id.
+- La identidad se deriva del UID verificado. Los invitados locales y los datos del mockup no se importan automáticamente.
+- Workers Builds ejecuta npm run build y npx wrangler deploy en main. GET /health o el primer acceso autenticado inicializan la tabla resources si falta mediante 0002. Las futuras migraciones deben aplicarse explícitamente.
+- CORS permite el origen FRONTEND_ORIGIN. El límite por IP es de 100 solicitudes por minuto por ubicación de Cloudflare.
 
 ## Desarrollo
 
@@ -12,7 +21,7 @@ npm run db:local
 npm run dev
 ```
 
-El Worker escucha en http://127.0.0.1:8787. La base local queda en `.wrangler/`. El identificador de D1 en `wrangler.jsonc` es un marcador para desarrollo. El comando `npm run build` comprueba tipos y genera un paquete de prueba sin publicarlo.
+El Worker escucha en http://127.0.0.1:8787. La base local queda en `.wrangler/`. Solo npm run dev habilita AUTH_MODE=local para invitados. El comando `npm run build` comprueba tipos y genera un paquete de prueba sin publicarlo.
 
 ## Primer sorteo en PowerShell
 
@@ -44,7 +53,7 @@ Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSO
 | Método | Ruta | Operación |
 | --- | --- | --- |
 | GET | /health | Comprobar D1 |
-| POST | /v1/sessions | Crear sesión temporal de invitado |
+| POST | /v1/sessions | Crear sesión temporal de invitado solo en local |
 | POST, GET | /v1/clans | Crear o listar clanes |
 | GET, PUT | /v1/clans/:id | Consultar o sustituir el clan |
 | POST, GET | /v1/events | Crear o listar eventos |
@@ -72,4 +81,4 @@ Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSO
 
 `npm test` ejecuta pruebas de integración con Miniflare y D1 temporal. `npm run check` valida los tipos.
 
-Las sesiones son de prueba y expiran a los 30 días. Perder el token o dejarlo expirar hace que los datos queden inaccesibles. La separación por organizador se aplica en cada consulta. Antes de abrir al público quedan pendientes la identidad permanente, los límites de uso, la política de retención, la conexión del frontend y la configuración remota de D1.
+Las sesiones locales expiran a los 30 días. En producción sigue pendiente definir la política de retención y conectar la interfaz.

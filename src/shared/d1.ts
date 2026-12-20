@@ -3,7 +3,7 @@ type Row = { body: string; revision: number };
 export function d1Repository<T extends { id: string }>(
   db: D1Database,
   owner: string,
-  collection: "events" | "clans",
+  collection: "events" | "clans" | "profiles",
 ): Repository<T> {
   const query = (sql: string, ...values: (string | number)[]) =>
     db.prepare(sql).bind(owner, collection, ...values);
@@ -15,7 +15,7 @@ export function d1Repository<T extends { id: string }>(
   return {
     async list(after) {
       const { results } = await query(
-        "SELECT body,revision FROM documents " +
+        "SELECT body,revision FROM resources " +
           scope +
           " AND id>? ORDER BY id LIMIT 20",
         after,
@@ -24,14 +24,17 @@ export function d1Repository<T extends { id: string }>(
     },
     async find(id) {
       const row = await query(
-        "SELECT body,revision FROM documents " + scope + " AND id=?",
+        "SELECT body,revision FROM resources " + scope + " AND id=?",
         id,
       ).first<Row>();
       return row && unpack(row);
     },
     async add(data) {
       await query(
-        "INSERT INTO documents(owner,collection,id,body) VALUES (?,?,?,?)",
+        "INSERT INTO resources(owner,collection,id,body) VALUES (?,?,?,?)" +
+          (collection === "profiles"
+            ? " ON CONFLICT(owner,collection,id) DO NOTHING"
+            : ""),
         data.id,
         JSON.stringify(data),
       ).run();
@@ -39,7 +42,7 @@ export function d1Repository<T extends { id: string }>(
     async replace(data, revision) {
       const result = await db
         .prepare(
-          "UPDATE documents SET body=?, revision=revision+1 " +
+          "UPDATE resources SET body=?, revision=revision+1 " +
             scope +
             " AND id=? AND revision=?",
         )
@@ -49,7 +52,7 @@ export function d1Repository<T extends { id: string }>(
     },
     async remove(id, revision) {
       const result = await query(
-        "DELETE FROM documents " + scope + " AND id=? AND revision=?",
+        "DELETE FROM resources " + scope + " AND id=? AND revision=?",
         id,
         revision,
       ).run();

@@ -8,7 +8,7 @@ export interface Repository<T extends { id: string }> {
 }
 export class Problem extends Error {
   constructor(
-    public status: 400 | 401 | 404 | 409 | 422,
+    public status: 400 | 401 | 404 | 409 | 422 | 503,
     message: string,
   ) {
     super(message);

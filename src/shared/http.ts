@@ -5,8 +5,18 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { Problem } from "./ports";
 export type Env = {
-  Bindings: { DB: D1Database };
-  Variables: { events: Events; clans: Repository<Clan> };
+  Bindings: {
+    DB: D1Database;
+    FIREBASE_PROJECT_ID: string;
+    FRONTEND_ORIGIN: string;
+    AUTH_MODE?: string;
+    RATE_LIMITER?: RateLimit;
+  };
+  Variables: {
+    profiles: Repository<import("../modules/profile/routes").Profile>;
+    events: Events;
+    clans: Repository<Clan>;
+  };
 };
 export const revision = z.int().positive();
 export const player = z.string().trim().min(1).max(28);
