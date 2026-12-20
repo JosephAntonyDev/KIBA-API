@@ -11,6 +11,8 @@ import { cors } from "hono/cors";
 import { ensureResources } from "./shared/schema";
 import { firebaseOwner } from "./modules/sessions/firebase";
 import { profile } from "./modules/profile/routes";
+import { links } from "./modules/sharing/d1";
+import { sharing, spectators } from "./modules/sharing/routes";
 const app = new Hono<Env>();
 app.use(
   "*",
@@ -58,6 +60,7 @@ app.post("/v1/sessions", async (c) =>
     ? c.notFound()
     : c.json(await start(sessions(c.env.DB)), 201),
 );
+app.route("/v1/public", spectators);
 app.use("/v1/*", async (c, next) => {
   const token = c.req.header("Authorization")?.match(/^Bearer (\S+)$/i)?.[1];
   const owner =
@@ -65,12 +68,14 @@ app.use("/v1/*", async (c, next) => {
       ? await identify(sessions(c.env.DB), token)
       : await firebaseOwner(c.env.FIREBASE_PROJECT_ID, token);
   await ensureResources(c.env.DB);
+  c.set("links", links(c.env.DB, owner));
   c.set("profiles", d1Repository(c.env.DB, owner, "profiles"));
   c.set("clans", d1Repository(c.env.DB, owner, "clans"));
   c.set("events", d1Repository(c.env.DB, owner, "events"));
   await next();
 });
 app.route("/v1/me", profile);
+app.route("/v1/events", sharing);
 app.route("/v1/events", events);
 app.route("/v1/clans", clans);
 app.notFound((c) => c.json({ error: "No encontrado." }, 404));

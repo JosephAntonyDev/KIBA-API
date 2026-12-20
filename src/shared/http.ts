@@ -13,6 +13,7 @@ export type Env = {
     RATE_LIMITER?: RateLimit;
   };
   Variables: {
+    links: import("../modules/sharing/application").Links;
     profiles: Repository<import("../modules/profile/routes").Profile>;
     events: Events;
     clans: Repository<Clan>;

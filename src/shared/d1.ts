@@ -56,7 +56,8 @@ export function d1Repository<T extends { id: string }>(
         id,
         revision,
       ).run();
-      return result.meta.changes === 1;
+      // D1 includes cascaded link deletions in the affected row count.
+      return result.meta.changes > 0;
     },
   };
 }

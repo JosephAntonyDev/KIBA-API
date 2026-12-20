@@ -8,7 +8,7 @@ En el frontend habilita el dominio de la web en Authentication, inicia sesión c
 
 - GET /v1/me crea o devuelve el perfil. Para PUT envía revision, name, bio, avatar, cover, favorites (IDs de juegos) y sound (booleano). Omite id.
 - La identidad se deriva del UID verificado. Los invitados locales y los datos del mockup no se importan automáticamente.
-- Workers Builds ejecuta npm run build y npx wrangler deploy en main. GET /health o el primer acceso autenticado inicializan la tabla resources si falta mediante 0002. Las futuras migraciones deben aplicarse explícitamente.
+- Workers Builds ejecuta npm run build y npx wrangler deploy en main. GET /health o el primer acceso autenticado inicializan las tablas resources y event_links mediante 0002 y 0003. Las futuras migraciones deben aplicarse explícitamente.
 - CORS permite el origen FRONTEND_ORIGIN. El límite por IP es de 100 solicitudes por minuto por ubicación de Cloudflare.
 
 ## Desarrollo
@@ -52,6 +52,8 @@ Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSO
 
 | Método | Ruta | Operación |
 | --- | --- | --- |
+| GET, POST, DELETE | /v1/events/:id/share | Consultar, activar o revocar el enlace del organizador |
+| GET | /v1/public/:token | Vista pública del evento. Con ?live=1 recibe SSE con renovación periódica |
 | GET | /health | Comprobar D1 |
 | POST | /v1/sessions | Crear sesión temporal de invitado solo en local |
 | POST, GET | /v1/clans | Crear o listar clanes |

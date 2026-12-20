@@ -196,3 +196,46 @@ test("Edición y control de versiones de participantes", async () => {
   assert.equal(updated.data.players.at(-1), "Sol");
   assert.equal(updated.data.title, "Luna");
 });
+test("Enlace revocable de solo lectura, aislado del resto de eventos", async () => {
+  const a = await guest(),
+    b = await guest(),
+    publicClient = client();
+  const { data } = await a(events, "POST", wheel, 201);
+  const url = events + "/" + data.id,
+    share = url + "/share";
+  assert.equal((await a(share)).token, null);
+  await publicClient(share, "POST", undefined, 401);
+  await publicClient(events, "POST", wheel, 401);
+  await b(share, "POST", undefined, 404);
+  const { token } = await a(share, "POST");
+  assert.equal((await a(share, "POST")).token, token);
+  const view = "/v1/public/" + token;
+  const initial = await publicClient(view);
+  assert.deepEqual(initial.data.players, wheel.players);
+  for (const field of ["id", "owner", "clanId", "owned", "email"])
+    assert.ok(!(field in initial.data));
+  await publicClient(view + "/draw", "POST", { revision: 1 }, 401);
+  await b(share, "DELETE", undefined, 404);
+  const res = await worker.dispatchFetch(
+    "https://kiba.local" + view + "?live=1",
+  );
+  const reader = res.body.getReader();
+  const read = async () =>
+    new TextDecoder().decode((await reader.read()).value);
+  assert.match(await read(), /id: 1/);
+  const draw = await a(url + "/draw", "POST", { revision: 1 });
+  const message = await read();
+  assert.match(message, /id: 2/);
+  assert.deepEqual(
+    JSON.parse(message.split("data: ")[1].split("\n")[0]).awards,
+    draw.data.awards,
+  );
+  await a(share, "DELETE", undefined, 204);
+  assert.match(await read(), /event: unavailable/);
+  await reader.cancel();
+  await publicClient(view, "GET", undefined, 404);
+  const fresh = await a(share, "POST");
+  assert.notEqual(fresh.token, token);
+  await a(url, "DELETE", { revision: 2 }, 204);
+  await publicClient("/v1/public/" + fresh.token, "GET", undefined, 404);
+});

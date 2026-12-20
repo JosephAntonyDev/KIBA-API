@@ -1,0 +1,47 @@
+import type { Links, Watch } from "./application";
+import { Problem } from "../../shared/ports";
+export function links(db: D1Database, owner: string): Links {
+  const current = (id: string) =>
+    db
+      .prepare("SELECT token FROM event_links WHERE owner=? AND event=?")
+      .bind(owner, id)
+      .first<string>("token");
+  return {
+    current,
+    async enable(id) {
+      await db
+        .prepare(
+          "INSERT OR IGNORE INTO event_links(token,owner,event) SELECT ?,owner,id FROM resources WHERE owner=? AND collection='events' AND id=?",
+        )
+        .bind(crypto.randomUUID(), owner, id)
+        .run();
+      const token = await current(id);
+      if (!token) throw new Problem(404, "Evento no encontrado.");
+      return token;
+    },
+    async disable(id) {
+      await db
+        .prepare("DELETE FROM event_links WHERE owner=? AND event=?")
+        .bind(owner, id)
+        .run();
+    },
+  };
+}
+export function watch(db: D1Database): Watch {
+  return async (token, revision) => {
+    const row = await db
+      .prepare(
+        `SELECT r.revision, CASE WHEN r.revision<>? THEN r.body END AS body
+ FROM event_links l JOIN resources r ON r.owner=l.owner AND r.collection=l.collection AND r.id=l.event
+ WHERE l.token=?`,
+      )
+      .bind(revision, token)
+      .first<{ revision: number; body: string | null }>();
+    return (
+      row && {
+        revision: row.revision,
+        data: row.body ? JSON.parse(row.body) : null,
+      }
+    );
+  };
+}
