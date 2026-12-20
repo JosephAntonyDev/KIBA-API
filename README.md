@@ -53,6 +53,7 @@ Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSO
 | Método | Ruta | Operación |
 | --- | --- | --- |
 | GET, POST, DELETE | /v1/events/:id/share | Consultar, activar o revocar el enlace del organizador |
+| GET | /v1/public/clans/:id | Nombre, logo, portada e integrantes mientras el clan tenga eventos públicos. Filtra sus eventos con ?clan=UUID en el catálogo |
 | GET | /v1/public/events | Catálogo sin sesión, 12 por página. Usa type=todos, torneos o sorteos y before=next para continuar. Filtros opcionales combinables con q (evento, clan o juego), game (ID o nombre del catálogo) y status (Pendiente, En curso, Finalizado) |
 | GET | /v1/public/:token | Vista de espectador mediante enlace del creador o ID de evento público. Con ?live=1 recibe SSE con renovación periódica |
 | GET | /health | Comprobar D1 |

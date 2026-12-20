@@ -6,6 +6,7 @@ type Filter = {
   type: "todos" | "torneos" | "sorteos";
   before: number;
   q: string;
+  clan?: string;
   game?: string;
   status?: Status;
 };
@@ -13,6 +14,7 @@ type Row = Pick<Competition, "id" | "title" | "game" | "cover" | "format"> & {
   cursor: number;
   playerCount: number;
   status: Status;
+  clanId: string | null;
   clanName: string | null;
   clanLogo: string | null;
 };
@@ -32,7 +34,7 @@ const searchText = Array.from("áéíóúüñÁÉÍÓÚÜÑōŌ").reduce(
 
 const query = `
  WITH events AS (
-   SELECT e.rowid AS cursor, e.id,
+   SELECT e.rowid AS cursor, e.id,c.id AS clanId,
      json_extract(e.body,'$.title') AS title,
      json_extract(e.body,'$.game') AS game,
      json_extract(e.body,'$.cover') AS cover,
@@ -47,9 +49,9 @@ const query = `
    LEFT JOIN resources c ON c.owner=e.owner AND c.collection='clans'
      AND c.id=json_extract(e.body,'$.clanId')
    WHERE e.collection='events' AND json_extract(e.body,'$.visibility')='public'
-     AND e.rowid < ?
+     AND e.rowid < ? AND (?='' OR c.id=?)
  ), listings AS (
-   SELECT cursor,id,title,game,cover,format,playerCount,clanName,clanLogo,
+   SELECT cursor,id,title,game,cover,format,playerCount,clanId,clanName,clanLogo,
      CASE
        WHEN (format='wheel' AND awards=prizes) OR (format<>'wheel' AND awards>0) THEN 'Finalizado'
        WHEN played OR awards>0 THEN 'En curso'
@@ -66,7 +68,7 @@ const query = `
 
 export async function directory(
   db: D1Database,
-  { type, before, q, game = "", status }: Filter,
+  { type, before, q, clan = "", game = "", status }: Filter,
 ) {
   const selected = gameFor(game);
   const term = fold(q);
@@ -79,6 +81,8 @@ export async function directory(
     .prepare(query)
     .bind(
       before,
+      clan,
+      clan,
       type,
       type,
       game,
@@ -93,9 +97,12 @@ export async function directory(
     .all<Row>();
   const items = results
     .slice(0, pageSize)
-    .map(({ cursor, clanName, clanLogo, ...event }) => ({
+    .map(({ cursor, clanId, clanName, clanLogo, ...event }) => ({
       ...event,
-      clan: clanName ? { name: clanName, logo: clanLogo ?? "kiba" } : undefined,
+      clan:
+        clanId && clanName
+          ? { id: clanId, name: clanName, logo: clanLogo ?? "kiba" }
+          : undefined,
     }));
   return {
     items,

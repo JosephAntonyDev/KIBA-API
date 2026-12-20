@@ -49,3 +49,18 @@ export function watch(db: D1Database): Watch {
     );
   };
 }
+export async function publicClan(db: D1Database, id: string) {
+  const row = await db
+    .prepare(
+      `
+ SELECT c.body FROM resources e JOIN resources c
+ ON c.owner=e.owner AND c.collection='clans' AND c.id=json_extract(e.body,'$.clanId')
+ WHERE e.collection='events' AND json_extract(e.body,'$.visibility')='public'
+ AND c.id=? LIMIT 1`,
+    )
+    .bind(id)
+    .first<string>("body");
+  if (!row) return null;
+  const { name, logo, cover, members } = JSON.parse(row);
+  return { name, logo, cover, members };
+}

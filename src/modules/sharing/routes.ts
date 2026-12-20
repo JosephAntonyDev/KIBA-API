@@ -7,7 +7,7 @@ import { load } from "../../shared/ports";
 import { spectatorView } from "./application";
 import { gameFor } from "../../../core/games/library";
 import { directory } from "./directory";
-import { watch } from "./d1";
+import { publicClan, watch } from "./d1";
 
 export const sharing = new Hono<Env>();
 sharing.get("/:id/share", async (c) => {
@@ -30,6 +30,7 @@ spectators.get("/events", async (c) => {
   const query = z
     .object({
       type: z.enum(["todos", "torneos", "sorteos"]).default("todos"),
+      clan: z.uuidv4().optional(),
       q: z.string().trim().max(80).default(""),
       game: z
         .string()
@@ -48,6 +49,13 @@ spectators.get("/events", async (c) => {
     return c.json({ error: "Filtro o página inválidos." }, 400);
   await ensureResources(c.env.DB);
   return c.json(await directory(c.env.DB, query.data));
+});
+spectators.get("/clans/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!z.uuidv4().safeParse(id).success) return c.notFound();
+  await ensureResources(c.env.DB);
+  const clan = await publicClan(c.env.DB, id);
+  return clan ? c.json(clan) : c.notFound();
 });
 spectators.get("/:token", async (c) => {
   const token = c.req.param("token");

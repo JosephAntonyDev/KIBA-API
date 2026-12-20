@@ -346,8 +346,12 @@ test("Búsqueda pública combinada, datos actuales del clan y estados de sorteo"
   const found = await search("aGUILAS");
   assert.equal(found.length, 1);
   assert.equal(found[0].id, id);
-  assert.deepEqual(found[0].clan, { name: clan.name, logo: clan.logo });
-  assert.ok(!JSON.stringify(found).includes(clanId));
+  assert.deepEqual(found[0].clan, {
+    id: clanId,
+    name: clan.name,
+    logo: clan.logo,
+  });
+  assert.ok(!JSON.stringify(found).includes("Reservado"));
   assert.deepEqual(await search("dragon"), found);
   assert.deepEqual(await search("Free Fire"), found);
   assert.deepEqual(await search("Águilas", "mlbb"), []);
@@ -360,6 +364,7 @@ test("Búsqueda pública combinada, datos actuales del clan y estados de sorteo"
   });
   assert.deepEqual(await search("aguilas"), []);
   assert.deepEqual((await search("ronin"))[0].clan, {
+    id: clanId,
     name: "Rōnin",
     logo: "avatars/sun",
   });
@@ -370,4 +375,39 @@ test("Búsqueda pública combinada, datos actuales del clan y estados de sorteo"
   assert.equal((await search("ronin", "ff", "Finalizado")).length, 1);
   await read("/v1/public/events?game=missing", "GET", undefined, 400);
   await read("/v1/public/events?status=other", "GET", undefined, 400);
+});
+test("Perfil público solo mientras haya eventos públicos del clan", async () => {
+  const a = await guest(),
+    read = client();
+  const clan = {
+    name: "Oni",
+    members: ["Sol", "Luna"],
+    logo: "kiba",
+    cover: "dragon",
+  };
+  const {
+    data: { id: clanId },
+  } = await a("/v1/clans", "POST", clan, 201);
+  const path = "/v1/public/clans/" + clanId;
+  const list = "/v1/public/events?clan=" + clanId;
+  await a(events, "POST", { ...wheel, clanId }, 201);
+  await read(path, "GET", undefined, 404);
+  const {
+    data: { id },
+  } = await a(events, "POST", { ...wheel, clanId, visibility: "public" }, 201);
+  assert.deepEqual(await read(path), clan);
+  assert.deepEqual(
+    (await read(list)).items.map((e) => e.id),
+    [id],
+  );
+  assert.deepEqual((await read(list + "&type=torneos")).items, []);
+  await a(events + "/" + id, "PUT", {
+    revision: 1,
+    game: wheel.game,
+    title: wheel.title,
+    prizes: wheel.prizes,
+    visibility: "private",
+  });
+  await read(path, "GET", undefined, 404);
+  assert.deepEqual((await read(list)).items, []);
 });
