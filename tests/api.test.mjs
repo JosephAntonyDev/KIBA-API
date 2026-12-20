@@ -302,6 +302,11 @@ test("Catálogo paginado por tipo entre organizadores, sin duplicados", async ()
   const page = await anon(path);
   assert.equal(page.items.length, 12);
   assert.equal(page.items[0].title, "Copa 12");
+  const single = await anon(path + "&q=Copa%200&game=mlbb&status=Pendiente");
+  assert.deepEqual(
+    single.items.map((e) => e.title),
+    ["Copa 0"],
+  );
   const end = await anon(path + "&before=" + page.next);
   assert.deepEqual(
     end.items.map((e) => e.title),
@@ -309,4 +314,60 @@ test("Catálogo paginado por tipo entre organizadores, sin duplicados", async ()
   );
   assert.equal(end.next, null);
   await anon(path + "&before=-1", "GET", undefined, 400);
+});
+test("Búsqueda pública combinada, datos actuales del clan y estados de sorteo", async () => {
+  const owner = await guest(),
+    read = client();
+  const clan = {
+    name: "Águilas",
+    logo: "avatars/alpha",
+    members: ["Privado", "Reservado"],
+  };
+  const {
+    data: { id: clanId },
+  } = await owner("/v1/clans", "POST", clan, 201);
+  const input = {
+    ...wheel,
+    clanId,
+    title: "Desafío del dragón",
+    game: "Free Fire",
+  };
+  await owner(events, "POST", input, 201);
+  const {
+    data: { id },
+  } = await owner(events, "POST", { ...input, visibility: "public" }, 201);
+  const search = async (q = "", game = "ff", status = "Pendiente") =>
+    (
+      await read(
+        "/v1/public/events?" +
+          new URLSearchParams({ type: "sorteos", q, game, status }),
+      )
+    ).items;
+  const found = await search("aGUILAS");
+  assert.equal(found.length, 1);
+  assert.equal(found[0].id, id);
+  assert.deepEqual(found[0].clan, { name: clan.name, logo: clan.logo });
+  assert.ok(!JSON.stringify(found).includes(clanId));
+  assert.deepEqual(await search("dragon"), found);
+  assert.deepEqual(await search("Free Fire"), found);
+  assert.deepEqual(await search("Águilas", "mlbb"), []);
+  assert.deepEqual(await search("%"), []);
+  await owner("/v1/clans/" + clanId, "PUT", {
+    ...clan,
+    name: "Rōnin",
+    logo: "avatars/sun",
+    revision: 1,
+  });
+  assert.deepEqual(await search("aguilas"), []);
+  assert.deepEqual((await search("ronin"))[0].clan, {
+    name: "Rōnin",
+    logo: "avatars/sun",
+  });
+  await owner(events + "/" + id + "/draw", "POST", { revision: 1 });
+  assert.deepEqual(await search(), []);
+  assert.equal((await search("ronin", "ff", "En curso")).length, 1);
+  await owner(events + "/" + id + "/draw", "POST", { revision: 2 });
+  assert.equal((await search("ronin", "ff", "Finalizado")).length, 1);
+  await read("/v1/public/events?game=missing", "GET", undefined, 400);
+  await read("/v1/public/events?status=other", "GET", undefined, 400);
 });

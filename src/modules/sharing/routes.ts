@@ -5,6 +5,7 @@ import type { Env } from "../../shared/http";
 import { ensureResources } from "../../shared/schema";
 import { load } from "../../shared/ports";
 import { spectatorView } from "./application";
+import { gameFor } from "../../../core/games/library";
 import { directory } from "./directory";
 import { watch } from "./d1";
 
@@ -29,6 +30,13 @@ spectators.get("/events", async (c) => {
   const query = z
     .object({
       type: z.enum(["todos", "torneos", "sorteos"]).default("todos"),
+      q: z.string().trim().max(80).default(""),
+      game: z
+        .string()
+        .max(80)
+        .refine((key) => !!gameFor(key))
+        .optional(),
+      status: z.enum(["Pendiente", "En curso", "Finalizado"]).optional(),
       before: z.coerce
         .number()
         .int()

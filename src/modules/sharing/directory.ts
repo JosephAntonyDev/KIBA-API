@@ -1,63 +1,102 @@
 import type { Competition } from "../../../core/events/model";
+import { gameFor, games, type Game } from "../../../core/games/library";
 
-type Filter = { type: "todos" | "torneos" | "sorteos"; before: number };
+type Status = "Pendiente" | "En curso" | "Finalizado";
+type Filter = {
+  type: "todos" | "torneos" | "sorteos";
+  before: number;
+  q: string;
+  game?: string;
+  status?: Status;
+};
+type Row = Pick<Competition, "id" | "title" | "game" | "cover" | "format"> & {
+  cursor: number;
+  playerCount: number;
+  status: Status;
+  clanName: string | null;
+  clanLogo: string | null;
+};
 const pageSize = 12;
 
-export async function directory(db: D1Database, { type, before }: Filter) {
+// Older events can store the short name, the full name or the game ID.
+const keys = ({ id, name }: Game) =>
+  id === "mlbb" ? [id, name, "Mobile Legends"] : [id, name];
+const fold = (s: string) =>
+  s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+// SQLite lower() only folds ASCII. Build the expression from fixed characters.
+const searchText = Array.from("áéíóúüñÁÉÍÓÚÜÑōŌ").reduce(
+  (text, c) => `replace(${text},'${c}','${fold(c)}')`,
+  "lower(title || ' ' || coalesce(clanName,''))",
+);
+
+const query = `
+ WITH events AS (
+   SELECT e.rowid AS cursor, e.id,
+     json_extract(e.body,'$.title') AS title,
+     json_extract(e.body,'$.game') AS game,
+     json_extract(e.body,'$.cover') AS cover,
+     json_extract(e.body,'$.format') AS format,
+     json_array_length(e.body,'$.players') AS playerCount,
+     json_array_length(e.body,'$.awards') AS awards,
+     json_array_length(e.body,'$.prizes') AS prizes,
+     json_extract(e.body,'$.results') <> '{}' AS played,
+     json_extract(c.body,'$.name') AS clanName,
+     json_extract(c.body,'$.logo') AS clanLogo
+   FROM resources e
+   LEFT JOIN resources c ON c.owner=e.owner AND c.collection='clans'
+     AND c.id=json_extract(e.body,'$.clanId')
+   WHERE e.collection='events' AND json_extract(e.body,'$.visibility')='public'
+     AND e.rowid < ?
+ ), listings AS (
+   SELECT cursor,id,title,game,cover,format,playerCount,clanName,clanLogo,
+     CASE
+       WHEN (format='wheel' AND awards=prizes) OR (format<>'wheel' AND awards>0) THEN 'Finalizado'
+       WHEN played OR awards>0 THEN 'En curso'
+       ELSE 'Pendiente'
+     END AS status
+   FROM events
+   WHERE (?='todos' OR (format='wheel')=(?='sorteos'))
+     AND (?='' OR game IN (SELECT value FROM json_each(?)))
+ )
+ SELECT * FROM listings
+ WHERE (?='' OR status=?)
+   AND (?='' OR instr(${searchText},?)>0 OR game IN (SELECT value FROM json_each(?)))
+ ORDER BY cursor DESC LIMIT ?`;
+
+export async function directory(
+  db: D1Database,
+  { type, before, q, game = "", status }: Filter,
+) {
+  const selected = gameFor(game);
+  const term = fold(q);
+  const matches = term
+    ? games
+        .filter((g) => fold([g.id, g.name, g.aliases].join(" ")).includes(term))
+        .flatMap(keys)
+    : [];
   const { results } = await db
-    .prepare(
-      `SELECT rowid AS cursor,
- id, json_extract(body,'$.title') AS title, json_extract(body,'$.game') AS game,
- json_extract(body,'$.cover') AS cover, json_extract(body,'$.format') AS format,
- json_array_length(body,'$.players') AS playerCount,
- json_array_length(body,'$.awards') AS awards,
- json_array_length(body,'$.prizes') AS prizes,
- json_extract(body,'$.results') <> '{}' AS played
- FROM resources
- WHERE collection='events' AND json_extract(body,'$.visibility')='public'
- AND rowid < ? AND (?='todos' OR (json_extract(body,'$.format')='wheel')=(?='sorteos'))
- ORDER BY rowid DESC LIMIT ?`,
+    .prepare(query)
+    .bind(
+      before,
+      type,
+      type,
+      game,
+      JSON.stringify(selected ? keys(selected) : []),
+      status ?? "",
+      status ?? "",
+      term,
+      term,
+      JSON.stringify(matches),
+      pageSize + 1,
     )
-    .bind(before, type, type, pageSize + 1)
-    .all<
-      Pick<Competition, "id" | "title" | "game" | "cover" | "format"> & {
-        cursor: number;
-        playerCount: number;
-        awards: number;
-        prizes: number;
-        played: number;
-      }
-    >();
+    .all<Row>();
   const items = results
     .slice(0, pageSize)
-    .map(
-      ({
-        id,
-        title,
-        game,
-        cover,
-        format,
-        playerCount,
-        awards,
-        prizes,
-        played,
-      }) => {
-        const finished = format === "wheel" ? awards === prizes : awards > 0;
-        return {
-          id,
-          title,
-          game,
-          cover,
-          format,
-          playerCount,
-          status: finished
-            ? "Finalizado"
-            : awards || played
-              ? "En curso"
-              : "Pendiente",
-        };
-      },
-    );
+    .map(({ cursor, clanName, clanLogo, ...event }) => ({
+      ...event,
+      clan: clanName ? { name: clanName, logo: clanLogo ?? "kiba" } : undefined,
+    }));
   return {
     items,
     next: results.length > pageSize ? results[pageSize - 1].cursor : null,
