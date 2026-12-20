@@ -39,6 +39,19 @@ events.post("/:id/results", async (c) => {
     ),
   );
 });
+events.post("/:id/undo", async (c) => {
+  const { revision } = await body(c, version);
+  return c.json(
+    await change(c.var.events, c.req.param("id"), revision, (e) => {
+      const last = Object.keys(e.results).at(-1);
+      if (!last || e.format === "wheel")
+        throw new Problem(409, "No hay duelos para deshacer.");
+      const results = { ...e.results };
+      delete results[last];
+      return { ...e, results, awards: [] };
+    }),
+  );
+});
 events.post("/:id/reset", async (c) => {
   const { revision } = await body(c, version);
   return c.json(
@@ -65,7 +78,19 @@ events.put("/:id", async (c) => {
   const { revision, ...input } = await body(c, edit);
   return c.json(
     await change(c.var.events, c.req.param("id"), revision, (e) => {
-      const updates = { ...input, cover: input.cover ?? e.cover };
+      if (
+        input.plan &&
+        Object.keys(e.results).length &&
+        (["opponents", "target", "minutes"] as const).some(
+          (key) => input.plan?.[key] !== e.plan?.[key],
+        )
+      )
+        throw new Problem(409, "El calendario ya comenzó.");
+      const updates = {
+        ...input,
+        plan: input.plan ?? e.plan,
+        cover: input.cover ?? e.cover,
+      };
       check({ ...e, ...updates });
       try {
         return editEvent(e, updates);

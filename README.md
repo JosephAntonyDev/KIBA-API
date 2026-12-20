@@ -61,12 +61,13 @@ Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSO
 | PATCH | /v1/events/:id/participants | Agregar, renombrar o quitar un jugador |
 | POST | /v1/events/:id/draw | Girar la ruleta |
 | POST | /v1/events/:id/results | Registrar el ganador de un duelo |
+| POST | /v1/events/:id/undo | Deshacer el último duelo con revision |
 | POST | /v1/events/:id/reset | Borrar resultados y conservar participantes y premios |
 
 - Los clanes requieren `name` y `members`. Los campos opcionales `cover` y `logo` aceptan identificadores del catálogo.
 - Para crear un evento elige `wheel`, `cup`, `league` o `mixed`. Admite de 2 a 50 jugadores. Si envías `clanId` sin `players`, se copia la plantilla del clan. Para un puesto sin premio usa una cadena vacía en `prizes`.
 - Las ligas aceptan `plan` con `opponents`, `target` y `minutes`. Cero rivales representa todos contra todos. La meta es múltiplo de tres o cero para puntaje final. En modo mixto indica `qualifiers` con una potencia de dos menor al número de jugadores.
-- Para actualizar un evento envía título, juego, premios y opcionalmente portada. Para participantes usa `kind` con `add`, `rename` o `remove`, `name` para el nombre anterior e `input` para el nuevo.
+- Para actualizar un evento envía título, juego, premios y opcionalmente portada y plan de liga antes del primer duelo. Para participantes usa `kind` con `add`, `rename` o `remove`, `name` para el nombre anterior e `input` para el nuevo.
 - Consulta `board` en el detalle del torneo para obtener los duelos. Envía `matchId` y `winner` a la ruta de resultados. La API comprueba el cruce y calcula la clasificación.
 - Incluye la última `revision` en el cuerpo de toda modificación, incluido DELETE. El giro y el reinicio solo necesitan ese campo. Ante un 409 vuelve a consultar el estado antes de decidir si corresponde otra acción.
 

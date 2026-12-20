@@ -23,7 +23,7 @@ export const result = version.extend({
   matchId: z.string().min(1).max(30),
   winner: player,
 });
-export const edit = details.extend({ revision });
+export const edit = details.extend({ revision, plan: plan.optional() });
 export const participants = z.discriminatedUnion("kind", [
   version.extend({ kind: z.literal("add"), input: player }),
   version.extend({ kind: z.literal("rename"), name: player, input: player }),

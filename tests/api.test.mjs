@@ -161,6 +161,15 @@ test("El servidor valida los duelos y genera el podio para cada formato", async 
     }
     assert.equal(snapshot.data.awards.length, 2);
     assert.equal(snapshot.board.podium[0], snapshot.data.awards[0].name);
+    const undo = await send(url + "/undo", "POST", {
+      revision: snapshot.revision,
+    });
+    assert.deepEqual(undo.data.awards, []);
+    assert.equal(
+      Object.keys(undo.data.results).length,
+      Object.keys(snapshot.data.results).length - 1,
+    );
+    await send(url + "/undo", "POST", { revision: snapshot.revision }, 409);
   }
 });
 test("Edición y control de versiones de participantes", async () => {
