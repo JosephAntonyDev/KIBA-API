@@ -239,3 +239,74 @@ test("Enlace revocable de solo lectura, aislado del resto de eventos", async () 
   await a(url, "DELETE", { revision: 2 }, 204);
   await publicClient("/v1/public/" + fresh.token, "GET", undefined, 404);
 });
+test("Solo se publica con autorización del creador y el enlace del clan es independiente", async () => {
+  const a = await guest(),
+    b = await guest(),
+    anon = client();
+  const list = "/v1/public/events";
+  const { data } = await a(events, "POST", wheel, 201);
+  const path = events + "/" + data.id,
+    direct = "/v1/public/" + data.id;
+  assert.equal(data.visibility, "private");
+  const { token } = await a(path + "/share", "POST");
+  await anon(direct, "GET", undefined, 404);
+  await anon("/v1/public/" + token);
+  assert.deepEqual((await anon(list)).items, []);
+  const edit = {
+    revision: 1,
+    title: wheel.title,
+    game: wheel.game,
+    prizes: wheel.prizes,
+    visibility: "public",
+  };
+  await a(path, "PUT", { ...edit, visibility: "other" }, 422);
+  await b(path, "PUT", edit, 404);
+  await a(path, "PUT", edit);
+  const page = await anon(list + "?type=sorteos");
+  assert.deepEqual(page.items, [
+    {
+      id: data.id,
+      title: wheel.title,
+      game: "mlbb",
+      format: "wheel",
+      playerCount: 3,
+      cover: data.cover,
+      status: "Pendiente",
+    },
+  ]);
+  assert.deepEqual((await anon(list + "?type=torneos")).items, []);
+  assert.equal((await anon(direct)).data.owned, undefined);
+  await anon(path + "/draw", "POST", { revision: 2 }, 401);
+  await b(path + "/draw", "POST", { revision: 2 }, 404);
+  await a(path + "/draw", "POST", { revision: 2 });
+  assert.equal((await anon(list)).items[0].status, "En curso");
+  await a(path, "PUT", { ...edit, revision: 3, visibility: "private" });
+  assert.deepEqual((await anon(list)).items, []);
+  await anon(direct, "GET", undefined, 404);
+  await anon("/v1/public/" + token);
+  await a(path + "/share", "DELETE", undefined, 204);
+  await anon("/v1/public/" + token, "GET", undefined, 404);
+});
+test("Catálogo paginado por tipo entre organizadores, sin duplicados", async () => {
+  const a = await guest(),
+    b = await guest(),
+    anon = client();
+  const path = "/v1/public/events?type=torneos";
+  for (let i = 0; i < 13; i++)
+    await (i % 2 ? a : b)(
+      events,
+      "POST",
+      { ...wheel, format: "cup", title: "Copa " + i, visibility: "public" },
+      201,
+    );
+  const page = await anon(path);
+  assert.equal(page.items.length, 12);
+  assert.equal(page.items[0].title, "Copa 12");
+  const end = await anon(path + "&before=" + page.next);
+  assert.deepEqual(
+    end.items.map((e) => e.title),
+    ["Copa 0"],
+  );
+  assert.equal(end.next, null);
+  await anon(path + "&before=-1", "GET", undefined, 400);
+});

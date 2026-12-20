@@ -8,7 +8,7 @@ En el frontend habilita el dominio de la web en Authentication, inicia sesión c
 
 - GET /v1/me crea o devuelve el perfil. Para PUT envía revision, name, bio, avatar, cover, favorites (IDs de juegos) y sound (booleano). Omite id.
 - La identidad se deriva del UID verificado. Los invitados locales y los datos del mockup no se importan automáticamente.
-- Workers Builds ejecuta npm run build y npx wrangler deploy en main. GET /health o el primer acceso autenticado inicializan las tablas resources y event_links mediante 0002 y 0003. Las futuras migraciones deben aplicarse explícitamente.
+- Workers Builds ejecuta npm run build y npx wrangler deploy en main. GET /health o el primer acceso autenticado inicializan las tablas resources y event_links y los índices parciales del catálogo mediante 0002 a 0005. Las futuras migraciones deben aplicarse explícitamente.
 - CORS permite el origen FRONTEND_ORIGIN. El límite por IP es de 100 solicitudes por minuto por ubicación de Cloudflare.
 
 ## Desarrollo
@@ -53,7 +53,8 @@ Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSO
 | Método | Ruta | Operación |
 | --- | --- | --- |
 | GET, POST, DELETE | /v1/events/:id/share | Consultar, activar o revocar el enlace del organizador |
-| GET | /v1/public/:token | Vista pública del evento. Con ?live=1 recibe SSE con renovación periódica |
+| GET | /v1/public/events | Catálogo sin sesión, 12 por página. Usa type=todos, torneos o sorteos y before=next para continuar |
+| GET | /v1/public/:token | Vista de espectador mediante enlace del creador o ID de evento público. Con ?live=1 recibe SSE con renovación periódica |
 | GET | /health | Comprobar D1 |
 | POST | /v1/sessions | Crear sesión temporal de invitado solo en local |
 | POST, GET | /v1/clans | Crear o listar clanes |
@@ -85,3 +86,5 @@ Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSO
 `npm test` ejecuta pruebas de integración con Miniflare y D1 temporal. `npm run check` valida los tipos.
 
 Las sesiones locales expiran a los 30 días. En producción sigue pendiente definir la política de retención y conectar la interfaz.
+
+POST y PUT de eventos aceptan `visibility` con `public` o `private`. Los eventos anteriores y las altas sin visibilidad son privados. Al pasar a privado se cierra el acceso por ID, incluso en directo. El enlace generado en Compartir es independiente y se puede revocar. Para retirar todo acceso devuelve el evento a privado y desactiva el enlace.

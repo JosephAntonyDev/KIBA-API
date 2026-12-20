@@ -9,6 +9,7 @@ export type Award = { name: string; prize: string; at: number };
 export type Competition = {
   id: string;
   owned?: boolean;
+  visibility?: "public" | "private";
   clan?: string;
   clanId?: string;
   title: string;

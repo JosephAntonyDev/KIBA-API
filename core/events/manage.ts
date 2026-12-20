@@ -7,7 +7,10 @@ export function resetEvent(e: Competition): Competition {
 }
 export function editEvent(
   e: Competition,
-  updates: Pick<Competition, "title" | "game" | "cover" | "prizes" | "plan">,
+  updates: Pick<
+    Competition,
+    "title" | "game" | "cover" | "prizes" | "plan" | "visibility"
+  >,
 ): Competition {
   if (!e.owned) throw Error("Solo el creador puede editar este evento.");
   if (

@@ -33,9 +33,13 @@ export function watch(db: D1Database): Watch {
       .prepare(
         `SELECT r.revision, CASE WHEN r.revision<>? THEN r.body END AS body
  FROM event_links l JOIN resources r ON r.owner=l.owner AND r.collection=l.collection AND r.id=l.event
- WHERE l.token=?`,
+ WHERE l.token=?
+ UNION ALL
+ SELECT revision, CASE WHEN revision<>? THEN body END AS body FROM resources
+ WHERE id=? AND collection='events' AND json_extract(body,'$.visibility')='public'
+ LIMIT 1`,
       )
-      .bind(revision, token)
+      .bind(revision, token, revision, token)
       .first<{ revision: number; body: string | null }>();
     return (
       row && {

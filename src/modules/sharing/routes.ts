@@ -5,6 +5,7 @@ import type { Env } from "../../shared/http";
 import { ensureResources } from "../../shared/schema";
 import { load } from "../../shared/ports";
 import { spectatorView } from "./application";
+import { directory } from "./directory";
 import { watch } from "./d1";
 
 export const sharing = new Hono<Env>();
@@ -24,6 +25,22 @@ sharing.delete("/:id/share", async (c) => {
 });
 
 export const spectators = new Hono<Env>();
+spectators.get("/events", async (c) => {
+  const query = z
+    .object({
+      type: z.enum(["todos", "torneos", "sorteos"]).default("todos"),
+      before: z.coerce
+        .number()
+        .int()
+        .positive()
+        .default(Number.MAX_SAFE_INTEGER),
+    })
+    .safeParse(c.req.query());
+  if (!query.success)
+    return c.json({ error: "Filtro o página inválidos." }, 400);
+  await ensureResources(c.env.DB);
+  return c.json(await directory(c.env.DB, query.data));
+});
 spectators.get("/:token", async (c) => {
   const token = c.req.param("token");
   if (!z.uuidv4().safeParse(token).success) return c.notFound();

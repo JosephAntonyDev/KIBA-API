@@ -4,6 +4,7 @@ import { validNames } from "../community/names";
 import type { Competition } from "./model";
 export type Draft = { cover?: string } & Pick<
   Competition,
+  | "visibility"
   | "clanId"
   | "clan"
   | "title"
@@ -44,6 +45,7 @@ export function create(draft: Draft, id: string): Competition {
   const { format } = draft;
   return {
     ...draft,
+    visibility: draft.visibility ?? "private",
     owned: true,
     id,
     results: {},

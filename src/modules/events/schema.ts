@@ -6,6 +6,7 @@ const plan = z.strictObject({
   minutes: z.int().min(1).max(180),
 });
 export const details = z.strictObject({
+  visibility: z.enum(["public", "private"]).optional(),
   title: z.string().trim().min(1).max(45),
   game: z.string().trim().min(1).max(80),
   cover: z.string().max(80).optional(),
