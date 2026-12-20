@@ -1,0 +1,75 @@
+# KIBA-API
+
+API de torneos 1v1, ligas y sorteos para clanes. Proyecto independiente en TypeScript con Hono, Zod, Cloudflare Workers y D1. La primera versión se ejecuta en local.
+
+## Desarrollo
+
+Con Node.js 24 y npm, desde la raíz de este repositorio ejecuta
+
+```sh
+npm ci
+npm run db:local
+npm run dev
+```
+
+El Worker escucha en http://127.0.0.1:8787. La base local queda en `.wrangler/`. El identificador de D1 en `wrangler.jsonc` es un marcador para desarrollo. El comando `npm run build` comprueba tipos y genera un paquete de prueba sin publicarlo.
+
+## Primer sorteo en PowerShell
+
+Con el Worker activo, abre otra terminal y ejecuta
+
+```powershell
+$api = "http://127.0.0.1:8787"
+Invoke-RestMethod "$api/health"
+$session = Invoke-RestMethod "$api/v1/sessions" -Method Post
+$headers = @{ Authorization = "Bearer $($session.token)" }
+$draft = @{
+  title = "Copa del clan"
+  format = "wheel"
+  game = "mlbb"
+  players = @("Nolan", "Sun", "Alpha")
+  prizes = @("500 diamantes", "250 diamantes")
+} | ConvertTo-Json
+$event = Invoke-RestMethod "$api/v1/events" -Headers $headers -Method Post -ContentType "application/json" -Body $draft
+$url = "$api/v1/events/$($event.data.id)"
+$body = @{revision = $event.revision} | ConvertTo-Json
+$draw = Invoke-RestMethod "$url/draw" -Method Post -Headers $headers -ContentType "application/json" -Body $body
+$draw.data.awards
+```
+
+## Contrato HTTP
+
+Las rutas de clanes y eventos requieren `Authorization: Bearer <token>`. Usa JSON para los cuerpos. Las respuestas individuales contienen `data` y `revision`. Las listas devuelven hasta 20 elementos por página, ordenados por identificador. Para continuar usa `?after=<último id>`.
+
+| Método | Ruta | Operación |
+| --- | --- | --- |
+| GET | /health | Comprobar D1 |
+| POST | /v1/sessions | Crear sesión temporal de invitado |
+| POST, GET | /v1/clans | Crear o listar clanes |
+| GET, PUT | /v1/clans/:id | Consultar o sustituir el clan |
+| POST, GET | /v1/events | Crear o listar eventos |
+| GET, PUT, DELETE | /v1/events/:id | Consultar, cambiar detalles o eliminar |
+| PATCH | /v1/events/:id/participants | Agregar, renombrar o quitar un jugador |
+| POST | /v1/events/:id/draw | Girar la ruleta |
+| POST | /v1/events/:id/results | Registrar el ganador de un duelo |
+| POST | /v1/events/:id/reset | Borrar resultados y conservar participantes y premios |
+
+- Los clanes requieren `name` y `members`. Los campos opcionales `cover` y `logo` aceptan identificadores del catálogo.
+- Para crear un evento elige `wheel`, `cup`, `league` o `mixed`. Admite de 2 a 50 jugadores. Si envías `clanId` sin `players`, se copia la plantilla del clan. Para un puesto sin premio usa una cadena vacía en `prizes`.
+- Las ligas aceptan `plan` con `opponents`, `target` y `minutes`. Cero rivales representa todos contra todos. La meta es múltiplo de tres o cero para puntaje final. En modo mixto indica `qualifiers` con una potencia de dos menor al número de jugadores.
+- Para actualizar un evento envía título, juego, premios y opcionalmente portada. Para participantes usa `kind` con `add`, `rename` o `remove`, `name` para el nombre anterior e `input` para el nuevo.
+- Consulta `board` en el detalle del torneo para obtener los duelos. Envía `matchId` y `winner` a la ruta de resultados. La API comprueba el cruce y calcula la clasificación.
+- Incluye la última `revision` en el cuerpo de toda modificación, incluido DELETE. El giro y el reinicio solo necesitan ese campo. Ante un 409 vuelve a consultar el estado antes de decidir si corresponde otra acción.
+
+## Arquitectura hexagonal
+
+- `core/` contiene las reglas de negocio independientes de HTTP y D1, adaptadas del prototipo KIBA.
+- `src/modules/` agrupa sesiones, clanes, eventos, sorteos y torneos. Los casos de uso reciben puertos de repositorio o funciones como la fuente de aleatoriedad.
+- `src/shared/ports.ts` define el contrato del repositorio. El adaptador D1 guarda cada agregado en un documento JSON por organizador y comprueba la revisión en la misma escritura.
+- `src/index.ts` compone las dependencias y monta los adaptadores HTTP. Solo el servidor elige y persiste los ganadores de la ruleta.
+
+## Pruebas y alcance
+
+`npm test` ejecuta pruebas de integración con Miniflare y D1 temporal. `npm run check` valida los tipos.
+
+Las sesiones son de prueba y expiran a los 30 días. Perder el token o dejarlo expirar hace que los datos queden inaccesibles. La separación por organizador se aplica en cada consulta. Antes de abrir al público quedan pendientes la identidad permanente, los límites de uso, la política de retención, la conexión del frontend y la configuración remota de D1.

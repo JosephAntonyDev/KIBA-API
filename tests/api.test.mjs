@@ -1,0 +1,187 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFile, readdir } from "node:fs/promises";
+import { build } from "esbuild";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+
+let worker;
+before(async () => {
+  const { outputFiles } = await build({
+    entryPoints: ["src/index.ts"],
+    bundle: true,
+    write: false,
+    format: "esm",
+    target: "es2022",
+    conditions: ["workerd", "worker"],
+  });
+  worker = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: outputFiles[0].text,
+      compatibilityDate: "2026-01-01",
+      d1Databases: ["DB"],
+    }),
+  );
+  const db = await worker.getD1Database("DB");
+  for (const file of (await readdir("migrations"))
+    .filter((f) => f.endsWith(".sql"))
+    .sort()) {
+    const sql = await readFile("migrations/" + file, "utf8");
+    await db.batch(
+      sql
+        .split(";")
+        .filter((s) => s.trim())
+        .map((s) => db.prepare(s)),
+    );
+  }
+});
+after(async () => worker?.dispose());
+function client(token) {
+  return async (path, method = "GET", data, status = 200) => {
+    const response = await worker.dispatchFetch("https://kiba.local" + path, {
+      method,
+      headers: {
+        "content-type": "application/json",
+        ...(token ? { authorization: "Bearer " + token } : {}),
+      },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+    const result = await response.text();
+    if (status === null) return response.status;
+    assert.equal(response.status, status, method + " " + path + " " + result);
+    return result ? JSON.parse(result) : null;
+  };
+}
+async function guest() {
+  const { token } = await client()("/v1/sessions", "POST", undefined, 201);
+  assert.ok(token);
+  return client(token);
+}
+const events = "/v1/events";
+const wheel = {
+  title: "Sorteo",
+  game: "mlbb",
+  format: "wheel",
+  players: ["Akira", "Neko", "Kuro"],
+  prizes: ["500", "250"],
+};
+test("Salud, autenticación, clanes y aislamiento entre organizadores", async () => {
+  assert.deepEqual(await client()("/health"), { ok: true });
+  await client()(events, "GET", undefined, 401);
+  const a = await guest(),
+    b = await guest();
+  const { data: clan } = await a(
+    "/v1/clans",
+    "POST",
+    { name: "Oni", members: wheel.players },
+    201,
+  );
+  const input = { ...wheel, players: undefined, clanId: clan.id };
+  await b(events, "POST", input, 404);
+  const { data } = await a(events, "POST", input, 201);
+  assert.deepEqual(data.players, clan.members);
+  assert.equal(data.clan, clan.name);
+  await b(events + "/" + data.id, "GET", undefined, 404);
+  await b(events + "/" + data.id + "/draw", "POST", { revision: 1 }, 404);
+  assert.deepEqual(await b(events), []);
+});
+test("Rechaza campos del servidor, duplicados, arte externo y exceso de participantes", async () => {
+  const send = await guest();
+  for (const bad of [
+    { owned: true },
+    { awards: [] },
+    { cover: "https://test.invalid" },
+    { players: ["a", "A"] },
+    { players: Array.from({ length: 51 }, (_, i) => String(i)) },
+  ]) {
+    await send(events, "POST", { ...wheel, ...bad }, 422);
+  }
+  assert.deepEqual(await send(events), []);
+});
+test("Dos giros simultáneos adjudican un premio y el reinicio conserva la lista", async () => {
+  const send = await guest();
+  const { data } = await send(events, "POST", wheel, 201);
+  const url = events + "/" + data.id;
+  const race = await Promise.all(
+    [1, 2].map(() => send(url + "/draw", "POST", { revision: 1 }, null)),
+  );
+  assert.deepEqual(race.sort(), [200, 409]);
+  const first = await send(url);
+  assert.equal(first.data.awards.length, 1);
+  const second = await send(url + "/draw", "POST", { revision: 2 });
+  assert.equal(new Set(second.data.awards.map((a) => a.name)).size, 2);
+  assert.deepEqual(
+    second.data.awards.map((a) => a.prize),
+    wheel.prizes,
+  );
+  await send(url + "/draw", "POST", { revision: 3 }, 409);
+  const reset = await send(url + "/reset", "POST", { revision: 3 });
+  assert.deepEqual(reset.data.players, wheel.players);
+  assert.deepEqual(reset.data.awards, []);
+  await send(url, "DELETE", { revision: 4 }, 204);
+  await send(url, "GET", undefined, 404);
+});
+test("El servidor valida los duelos y genera el podio para cada formato", async () => {
+  const send = await guest();
+  for (const format of ["cup", "league", "mixed"]) {
+    const { data } = await send(
+      events,
+      "POST",
+      {
+        ...wheel,
+        format,
+        players: ["A", "B", "C", "D"],
+        qualifiers: format === "mixed" ? 2 : 0,
+      },
+      201,
+    );
+    const url = events + "/" + data.id;
+    await send(
+      url + "/results",
+      "POST",
+      { revision: 1, matchId: "k2-0", winner: "Falso" },
+      422,
+    );
+    let snapshot = await send(url);
+    for (let i = 0; i < 8 && !snapshot.data.awards.length; i++) {
+      const { board, revision } = snapshot;
+      const pool =
+        board.league && !board.league.done
+          ? board.league.games
+          : board.rounds.at(-1).games;
+      const game = pool.find((g) => !g.winner);
+      await send(url + "/results", "POST", {
+        revision,
+        matchId: game.id,
+        winner: game.a,
+      });
+      snapshot = await send(url);
+    }
+    assert.equal(snapshot.data.awards.length, 2);
+    assert.equal(snapshot.board.podium[0], snapshot.data.awards[0].name);
+  }
+});
+test("Edición y control de versiones de participantes", async () => {
+  const send = await guest();
+  const { data } = await send(events, "POST", wheel, 201);
+  const url = events + "/" + data.id;
+  await send(url + "/participants", "PATCH", {
+    revision: 1,
+    kind: "add",
+    input: "Sol",
+  });
+  await send(
+    url + "/participants",
+    "PATCH",
+    { revision: 1, kind: "remove", name: "Sol" },
+    409,
+  );
+  const updated = await send(url, "PUT", {
+    revision: 2,
+    title: "Luna",
+    game: "ff",
+    prizes: ["Skin"],
+  });
+  assert.equal(updated.data.players.at(-1), "Sol");
+  assert.equal(updated.data.title, "Luna");
+});
