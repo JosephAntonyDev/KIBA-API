@@ -80,8 +80,25 @@ test("Firebase, D1 vacía, CORS y perfiles aislados", async (t) => {
     revision,
     data: { id, ...fields },
   } = await response.json();
-  const update = { ...fields, revision, name: "Akira", favorites: ["mlbb"] };
+  const update = {
+    ...fields,
+    revision,
+    username: "Akira",
+    name: "Akira",
+    favorites: ["mlbb"],
+  };
+  for (const username of [
+    "abc",
+    " hola",
+    "a bcd",
+    "nombre@",
+    "x".repeat(21),
+    undefined,
+  ]) {
+    assert.equal((await request(a, { ...update, username })).status, 422);
+  }
   assert.equal((await request(a, update)).status, 200);
+  assert.equal((await (await request(a)).json()).data.username, "akira");
   assert.equal((await request(a, update)).status, 409);
   assert.equal(
     (await (await request(await token("a", "google.com"))).json()).data.name,

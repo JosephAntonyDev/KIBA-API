@@ -411,3 +411,38 @@ test("Perfil público solo mientras haya eventos públicos del clan", async () =
   await read(path, "GET", undefined, 404);
   assert.deepEqual((await read(list)).items, []);
 });
+test("Dos perfiles compiten por el mismo usuario sin distinguir mayúsculas", async () => {
+  const users = [await guest(), await guest()];
+  const fields = await Promise.all(
+    users.map(async (user) => {
+      const {
+        data: { id, ...rest },
+        revision,
+      } = await user("/v1/me");
+      return { ...rest, revision };
+    }),
+  );
+  const attempts = await Promise.all(
+    users.map((user, i) =>
+      user(
+        "/v1/me",
+        "PUT",
+        { ...fields[i], username: i ? "KIBA_9" : "kiba_9" },
+        null,
+      ),
+    ),
+  );
+  assert.deepEqual(attempts.slice().sort(), [200, 409]);
+  const loser = attempts.indexOf(409);
+  const error = await users[loser](
+    "/v1/me",
+    "PUT",
+    { ...fields[loser], username: "Kiba_9" },
+    409,
+  );
+  assert.match(error.error, /en uso/);
+  await users[loser]("/v1/me", "PUT", {
+    ...fields[loser],
+    username: "kiba_90",
+  });
+});

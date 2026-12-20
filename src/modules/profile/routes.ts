@@ -7,6 +7,10 @@ import { save } from "../../shared/ports";
 
 const update = z.strictObject({
   revision,
+  username: z
+    .string()
+    .regex(/^[A-Za-z0-9_]{4,20}$/)
+    .toLowerCase(),
   name: z.string().trim().min(1).max(40),
   bio: z.string().trim().max(160),
   avatar: z.string().refine((id) => Object.hasOwn(portraits, id)),
@@ -17,7 +21,10 @@ const update = z.strictObject({
     .refine((ids) => new Set(ids).size === ids.length),
   sound: z.boolean(),
 });
-export type Profile = Omit<z.infer<typeof update>, "revision"> & { id: string };
+export type Profile = Omit<z.infer<typeof update>, "revision" | "username"> & {
+  id: string;
+  username?: string;
+};
 export const profile = new Hono<Env>();
 profile.get("/", async (c) => {
   const store = c.var.profiles;

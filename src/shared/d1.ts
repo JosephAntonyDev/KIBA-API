@@ -1,3 +1,4 @@
+import { Problem } from "./ports";
 import type { Repository, Snapshot } from "./ports";
 type Row = { body: string; revision: number };
 export function d1Repository<T extends { id: string }>(
@@ -47,7 +48,21 @@ export function d1Repository<T extends { id: string }>(
             " AND id=? AND revision=?",
         )
         .bind(JSON.stringify(data), owner, collection, data.id, revision)
-        .run();
+        .run()
+        .catch((err: unknown) => {
+          if (
+            collection === "profiles" &&
+            err instanceof Error &&
+            err.message.includes("UNIQUE constraint failed") &&
+            err.message.includes("profile_username")
+          ) {
+            throw new Problem(
+              409,
+              "Ese nombre de usuario ya está en uso. Prueba con otro.",
+            );
+          }
+          throw err;
+        });
       return result.meta.changes === 1;
     },
     async remove(id, revision) {

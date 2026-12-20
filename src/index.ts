@@ -72,6 +72,13 @@ app.use("/v1/*", async (c, next) => {
   c.set("profiles", d1Repository(c.env.DB, owner, "profiles"));
   c.set("clans", d1Repository(c.env.DB, owner, "clans"));
   c.set("events", d1Repository(c.env.DB, owner, "events"));
+  if (
+    c.env.AUTH_MODE !== "local" &&
+    c.req.method !== "GET" &&
+    !/^\/v1\/me\/?$/.test(c.req.path) &&
+    !(await c.var.profiles.find("me"))?.data.username
+  )
+    throw new Problem(409, "Elige tu nombre de usuario antes de continuar.");
   await next();
 });
 app.route("/v1/me", profile);
