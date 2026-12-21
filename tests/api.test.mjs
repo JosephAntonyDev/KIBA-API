@@ -446,3 +446,43 @@ test("Dos perfiles compiten por el mismo usuario sin distinguir mayúsculas", as
     username: "kiba_90",
   });
 });
+test("Invitaciones personales y enlaces revocables, sin permisos de administración", async () => {
+  const [a, b, c] = await Promise.all([guest(), guest(), guest()]);
+  for (const [i, user] of [a, b, c].entries()) {
+    const {
+      revision,
+      data: { id, ...profile },
+    } = await user("/v1/me");
+    await user("/v1/me", "PUT", {
+      ...profile,
+      revision,
+      username: "persona" + i,
+    });
+  }
+  const { data } = await a(
+    "/v1/clans",
+    "POST",
+    { name: "Clan", members: ["Sun"] },
+    201,
+  );
+  const inbox = "/v1/invites",
+    path = inbox + "/" + data.id;
+  await a(path, "POST", { username: "@Persona1" });
+  const [inv] = await b(inbox);
+  const accept = inbox + "/" + inv.token + "/accept";
+  await c(accept, "POST", undefined, 409);
+  await b(accept, "POST", undefined, 204);
+  await b(accept, "POST", undefined, 409);
+  const [membership] = await b("/v1/clans");
+  assert.equal(membership.data.joined, true);
+  assert.deepEqual(membership.data.members, ["Sun", "@persona1"]);
+  await b(path, "POST", {}, 404);
+  await b(events, "POST", { ...wheel, clanId: data.id }, 404);
+  const link = await a(path, "POST", {});
+  assert.equal((await c(inbox + "?token=" + link.token)).length, 1);
+  await a(path + "/link", "DELETE", undefined, 204);
+  await c(inbox + "/" + link.token + "/accept", "POST", undefined, 409);
+  const next = await a(path, "POST", {});
+  await c(inbox + "/" + next.token + "/accept", "POST", undefined, 204);
+  assert.equal((await a("/v1/clans"))[0].data.members.length, 3);
+});

@@ -1,3 +1,4 @@
+import { rosterSQL, withRoster } from "../clans/membership";
 import type { Links, Watch } from "./application";
 import { Problem } from "../../shared/ports";
 export function links(db: D1Database, owner: string): Links {
@@ -53,14 +54,17 @@ export async function publicClan(db: D1Database, id: string) {
   const row = await db
     .prepare(
       `
- SELECT c.body FROM resources e JOIN resources c
+ SELECT c.body, ${rosterSQL} AS linked FROM resources e JOIN resources c
  ON c.owner=e.owner AND c.collection='clans' AND c.id=json_extract(e.body,'$.clanId')
  WHERE e.collection='events' AND json_extract(e.body,'$.visibility')='public'
  AND c.id=? LIMIT 1`,
     )
     .bind(id)
-    .first<string>("body");
+    .first<{ body: string; linked: string }>();
   if (!row) return null;
-  const { name, logo, cover, members } = JSON.parse(row);
+  const { name, logo, cover, members } = withRoster(
+    JSON.parse(row.body),
+    JSON.parse(row.linked),
+  );
   return { name, logo, cover, members };
 }

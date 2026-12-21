@@ -1,3 +1,6 @@
+import { membership } from "./modules/clans/membership";
+import { invitations } from "./modules/clans/invitations";
+import { invites } from "./modules/clans/inviteRoutes";
 import { d1Repository } from "./shared/d1";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -70,7 +73,11 @@ app.use("/v1/*", async (c, next) => {
   await ensureResources(c.env.DB);
   c.set("links", links(c.env.DB, owner));
   c.set("profiles", d1Repository(c.env.DB, owner, "profiles"));
-  c.set("clans", d1Repository(c.env.DB, owner, "clans"));
+  c.set("invites", invitations(c.env.DB, owner));
+  c.set(
+    "clans",
+    membership(c.env.DB, owner, d1Repository(c.env.DB, owner, "clans")),
+  );
   c.set("events", d1Repository(c.env.DB, owner, "events"));
   if (
     c.env.AUTH_MODE !== "local" &&
@@ -84,6 +91,7 @@ app.use("/v1/*", async (c, next) => {
 app.route("/v1/me", profile);
 app.route("/v1/events", sharing);
 app.route("/v1/events", events);
+app.route("/v1/invites", invites);
 app.route("/v1/clans", clans);
 app.notFound((c) => c.json({ error: "No encontrado." }, 404));
 app.onError((err, c) => {

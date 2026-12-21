@@ -13,6 +13,9 @@ export type Env = {
     RATE_LIMITER?: RateLimit;
   };
   Variables: {
+    invites: ReturnType<
+      typeof import("../modules/clans/invitations").invitations
+    >;
     links: import("../modules/sharing/application").Links;
     profiles: Repository<import("../modules/profile/routes").Profile>;
     events: Events;

@@ -91,3 +91,5 @@ Las sesiones locales expiran a los 30 días. En producción sigue pendiente defi
 POST y PUT de eventos aceptan `visibility` con `public` o `private`. Los eventos anteriores y las altas sin visibilidad son privados. Al pasar a privado se cierra el acceso por ID, incluso en directo. El enlace generado en Compartir es independiente y se puede revocar. Para retirar todo acceso devuelve el evento a privado y desactiva el enlace.
 
 PUT /v1/me requiere username de 4 a 20 caracteres ASCII alfanuméricos o guiones bajos. La migración 0006 reserva los nombres sin distinguir mayúsculas. Los perfiles pendientes conservan su alias y completan el alta en el siguiente acceso. Firebase Auth gestiona los correos con una cuenta por correo.
+
+/v1/invites ofrece invitaciones autenticadas por usuario o enlace de siete días. La aceptación vincula la cuenta al clan sin permisos de administración. DELETE /v1/invites/:clan/link invalida el enlace vigente.

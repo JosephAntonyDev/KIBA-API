@@ -5,6 +5,8 @@ export type Clan = {
   id: string;
   name: string;
   members: string[];
+  linked?: string[];
+  joined?: boolean;
   cover: string;
   logo: string;
 };
@@ -21,7 +23,8 @@ export async function putClan(
     throw new Problem(422, "Revisa miembros, logo y portada.");
   if (update) {
     await load(repo, update.id, update.revision);
-    return save(repo, { ...input, id: update.id }, update.revision);
+    await save(repo, { ...input, id: update.id }, update.revision);
+    return repo.find(update.id);
   }
   const data = { ...input, id: crypto.randomUUID() };
   await repo.add(data);
