@@ -38,3 +38,21 @@ invites.delete("/:token", async (c) => {
   await c.var.invites.decline(c.req.param("token"));
   return c.body(null, 204);
 });
+invites.get("/:clan/access", async (c) => {
+  const clan = await load(c.var.clans, c.req.param("clan"));
+  return c.json(await c.var.invites.access(clan.id));
+});
+invites.delete("/:clan/pending/:id", async (c) => {
+  const clan = await load(c.var.clans, c.req.param("clan"));
+  await c.var.invites.cancel(clan.id, c.req.param("id"));
+  return c.body(null, 204);
+});
+invites.delete("/:clan/members/:id", async (c) => {
+  const clan = await load(c.var.clans, c.req.param("clan"));
+  await c.var.invites.remove(clan.id, c.req.param("id"));
+  return c.body(null, 204);
+});
+invites.delete("/:clan/leave", async (c) => {
+  await c.var.invites.remove(c.req.param("clan"));
+  return c.body(null, 204);
+});

@@ -21,7 +21,10 @@ clans.post("/", async (c) =>
   c.json(await putClan(c.var.clans, await body(c, schema)), 201),
 );
 clans.put("/:id", async (c) => {
-  const { revision: r, ...data } = await body(c, schema.extend({ revision }));
+  const { revision: r, ...data } = await body(
+    c,
+    schema.extend({ revision, members: z.array(player).max(50) }),
+  );
   return c.json(
     await putClan(c.var.clans, data, {
       id: c.req.param("id"),

@@ -1,3 +1,4 @@
+import { management } from "./management";
 import { Problem } from "../../shared/ports";
 const ttl = 7 * 24 * 60 * 60 * 1000;
 const preview = `SELECT a.token,a.clan,json_extract(c.body,'$.name') AS name,
@@ -6,6 +7,7 @@ const preview = `SELECT a.token,a.clan,json_extract(c.body,'$.name') AS name,
 
 export function invitations(db: D1Database, account: string) {
   return {
+    ...management(db, account),
     async issue(clan: string, username?: string) {
       const recipient = username
         ? await db
@@ -51,7 +53,7 @@ export function invitations(db: D1Database, account: string) {
           preview +
             ` WHERE a.expires>? AND c.owner<>?
  AND ((a.kind='invite' AND a.account=?) OR (a.kind='link' AND a.token=?))
- AND NOT EXISTS(SELECT 1 FROM clan_access m WHERE m.clan=a.clan AND m.account=? AND m.kind='member')
+ AND NOT EXISTS(SELECT 1 FROM clan_access m WHERE m.clan=a.clan AND m.account=? AND (m.kind='member' OR m.expires=-1))
  ORDER BY a.expires DESC`,
         )
         .bind(Date.now(), account, account, token ?? "", account)
@@ -80,7 +82,7 @@ export function invitations(db: D1Database, account: string) {
  AND json_array_length(c.body,'$.members')+
  (SELECT count(*) FROM clan_access m WHERE m.clan=a.clan AND m.kind='member')<50
  ON CONFLICT(clan,account) DO UPDATE SET kind='member',token=excluded.token,expires=0
- WHERE clan_access.kind='invite'`,
+ WHERE clan_access.kind='invite' AND clan_access.expires>=0`,
           )
           .bind(account, marker, token, Date.now(), account, account),
         db

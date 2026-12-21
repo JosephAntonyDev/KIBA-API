@@ -93,3 +93,5 @@ POST y PUT de eventos aceptan `visibility` con `public` o `private`. Los eventos
 PUT /v1/me requiere username de 4 a 20 caracteres ASCII alfanuméricos o guiones bajos. La migración 0006 reserva los nombres sin distinguir mayúsculas. Los perfiles pendientes conservan su alias y completan el alta en el siguiente acceso. Firebase Auth gestiona los correos con una cuenta por correo.
 
 /v1/invites ofrece invitaciones autenticadas por usuario o enlace de siete días. La aceptación vincula la cuenta al clan sin permisos de administración. DELETE /v1/invites/:clan/link invalida el enlace vigente.
+
+El creador consulta GET /v1/invites/:clan/access y cancela o expulsa con DELETE en /pending/:id o /members/:id. Una expulsión impide volver con enlaces hasta que el creador envíe una nueva invitación personal. DELETE /v1/invites/:clan/leave permite salir voluntariamente.

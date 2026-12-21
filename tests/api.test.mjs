@@ -468,6 +468,14 @@ test("Invitaciones personales y enlaces revocables, sin permisos de administraci
   const inbox = "/v1/invites",
     path = inbox + "/" + data.id;
   await a(path, "POST", { username: "@Persona1" });
+  const [pending] = await a(path + "/access");
+  assert.equal(pending.username, "persona1");
+  await b(path + "/access", "GET", undefined, 404);
+  await b(path + "/pending/" + pending.id, "DELETE", undefined, 404);
+  await a(path + "/pending/" + pending.id, "DELETE", undefined, 204);
+  assert.deepEqual(await b(inbox), []);
+  await b(inbox + "/" + pending.id + "/accept", "POST", undefined, 409);
+  await a(path, "POST", { username: "persona1" });
   const [inv] = await b(inbox);
   const accept = inbox + "/" + inv.token + "/accept";
   await c(accept, "POST", undefined, 409);
@@ -485,4 +493,22 @@ test("Invitaciones personales y enlaces revocables, sin permisos de administraci
   const next = await a(path, "POST", {});
   await c(inbox + "/" + next.token + "/accept", "POST", undefined, 204);
   assert.equal((await a("/v1/clans"))[0].data.members.length, 3);
+  const member = (await a(path + "/access")).find(
+    (x) => x.username === "persona1",
+  );
+  await c(path + "/members/" + member.id, "DELETE", undefined, 404);
+  await a(path + "/pending/" + member.id, "DELETE", undefined, 409);
+  await a(path + "/members/" + member.id, "DELETE", undefined, 204);
+  assert.deepEqual(await b("/v1/clans"), []);
+  await b(inbox + "/" + next.token + "/accept", "POST", undefined, 409);
+  await c(path + "/leave", "DELETE", undefined, 204);
+  assert.deepEqual(await c("/v1/clans"), []);
+  await a(path + "/leave", "DELETE", undefined, 409);
+  await a(path, "POST", { username: "persona1" });
+  const [again] = await b(inbox);
+  await b(inbox + "/" + again.token + "/accept", "POST", undefined, 204);
+  assert.deepEqual((await a("/v1/clans"))[0].data.members, [
+    "Sun",
+    "@persona1",
+  ]);
 });
